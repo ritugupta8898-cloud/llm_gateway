@@ -1,0 +1,46 @@
+[
+  {
+    "case": "easy_auto",
+    "requested_model": "auto",
+    "status": 200,
+    "provider": "gemini",
+    "fallback_used": "false",
+    "latency_ms": 1086.17,
+    "completion_tokens": 17,
+    "request_id": "3107c723-42ec-4dbd-aad8-d61797bb943b",
+    "error": ""
+  },
+  {
+    "case": "hard_auto",
+    "requested_model": "auto",
+    "status": 200,
+    "provider": "gemini",
+    "fallback_used": "false",
+    "latency_ms": 1584.41,
+    "completion_tokens": 296,
+    "request_id": "5391c151-cf41-4e90-b21d-68cff577989e",
+    "error": ""
+  },
+  {
+    "case": "direct_gemini",
+    "requested_model": "gemini",
+    "status": 200,
+    "provider": "gemini",
+    "fallback_used": "false",
+    "latency_ms": 1317.3,
+    "completion_tokens": 100,
+    "request_id": "166710c7-1f07-4910-bc53-457b0be4fdb2",
+    "error": ""
+  },
+  {
+    "case": "direct_groq",
+    "requested_model": "groq",
+    "status": 200,
+    "provider": "groq",
+    "fallback_used": "false",
+    "latency_ms": 788.65,
+    "completion_tokens": 150,
+    "request_id": "a21f97c4-ded8-4b00-80aa-25ab5bc88370",
+    "error": ""
+  }
+]

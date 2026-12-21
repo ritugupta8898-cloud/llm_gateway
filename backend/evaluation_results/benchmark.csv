@@ -1,0 +1,5 @@
+case,requested_model,status,provider,fallback_used,latency_ms,completion_tokens,request_id,error
+easy_auto,auto,200,gemini,false,1086.17,17,3107c723-42ec-4dbd-aad8-d61797bb943b,
+hard_auto,auto,200,gemini,false,1584.41,296,5391c151-cf41-4e90-b21d-68cff577989e,
+direct_gemini,gemini,200,gemini,false,1317.3,100,166710c7-1f07-4910-bc53-457b0be4fdb2,
+direct_groq,groq,200,groq,false,788.65,150,a21f97c4-ded8-4b00-80aa-25ab5bc88370,
