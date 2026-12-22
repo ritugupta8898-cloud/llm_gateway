@@ -1,14 +1,20 @@
+
 import os
 import httpx
-import json
+import logging
 import time
-import uuid
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Response, HTTPException
 from dotenv import load_dotenv
-from router import evaluate_hardness, select_model
+from backend.middlewear import Middleware
+from router import select_model
+from logger_config import setup_logging
+
 
 load_dotenv()
-app = FastAPI()
+setup_logging(os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger("gateway")
+
 models = {
     "gemini": {
         "model_name": "gemini-3.5-flash-lite",
@@ -21,63 +27,197 @@ models = {
         "API": os.getenv("GROQ_API_KEY")
     }
 }
+
 timeout = httpx.Timeout(connect=5.0, read=60.0, write=10.0, pool=5.0)
 client = httpx.AsyncClient(timeout=timeout)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info(
+        "gateway_started",
+        extra={"props": {"providers": list(models.keys())}}
+    )
+    yield
+    await client.aclose()
+    logger.info("gateway_stopped")
+
+
+app = FastAPI(lifespan=lifespan)
+app.add_middleware(Middleware)
+
+
 @app.post("/v1/chat/completions")
 async def chat(body: dict, response: Response):
+
     model = body.get("model")
+
     if model == "auto":
         model = select_model(body)
-    elif model not in models:
-        raise HTTPException(status_code=400, detail="Selected Model not found in purse")
+        logger.info(
+            "model_auto_selected",
+            extra={"props": {"selected_provider": model}}
+        )
 
+    elif model not in models:
+        logger.warning(
+            "invalid_model_requested",
+            extra={"props": {"requested_model": body.get("model")}}
+        )
+        raise HTTPException(
+            status_code=400,
+            detail="Selected Model not found in purse"
+        )
+
+    # reordering the models
     names = list(models)
     target = model
     reordered = [target] + [name for name in names if name != target]
+
     last_error = None
-    request_id = str(uuid.uuid4())
+    
     start = time.perf_counter()
+
     requested_model = body.get("model")
+
     for idx, name in enumerate(reordered):
+
         if not models[name]["API"]:
+            logger.warning(
+                "provider_skipped_missing_key",
+                extra={"props": {"provider": name}}
+            )
             last_error = f"{name} missing API key"
             continue
+
         payload = {**body, "model": models[name]["model_name"]}
+
         try:
             resp = await client.post(
                 models[name]["url"],
                 headers={"Authorization": f"Bearer {models[name]['API']}"},
                 json=payload,
             )
+
             resp.raise_for_status()
             data = resp.json()
+
             used_fallback = idx > 0
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
-            response.headers["X-Request-ID"] = request_id
+
+            
             response.headers["X-Routed-Provider"] = name
             response.headers["X-Fallback-Used"] = str(used_fallback).lower()
-            print(f"req={request_id} requested={requested_model} provider={name} fallback={used_fallback} latency_ms={latency_ms}")
+
+            logger.info(
+                "chat_completion_succeeded",
+                extra={
+                    "props": {
+                        "requested_model": requested_model,
+                        "provider": name,
+                        "upstream_model": models[name]["model_name"],
+                        "fallback": used_fallback,
+                        "latency_ms": latency_ms,
+                        "tokens": data.get("usage", {}),
+                    }
+                },
+            )
+
             return data
+
         except httpx.TimeoutException:
             last_error = "timeout"
+
+            logger.warning(
+                "provider_attempt_failed",
+                extra={
+                    "props": {
+                        "provider": name,
+                        "reason": "timeout",
+                        "attempt": idx + 1
+                    }
+                },
+            )
             continue
+
         except httpx.ConnectError:
             last_error = "connection error"
+
+            logger.warning(
+                "provider_attempt_failed",
+                extra={
+                    "props": {
+                        "provider": name,
+                        "reason": "connect_error",
+                        "attempt": idx + 1
+                    }
+                },
+            )
             continue
-        except httpx.RequestError:
+
+        except httpx.RequestError as e:
             last_error = "request error"
+
+            logger.warning(
+                "provider_attempt_failed",
+                extra={
+                    "props": {
+                        "provider": name,
+                        "reason": type(e).__name__,
+                        "attempt": idx + 1
+                    }
+                },
+            )
             continue
+
         except httpx.HTTPStatusError as e:
+
             if e.response.status_code == 429 or e.response.status_code >= 500:
                 last_error = e.response.status_code
+
+                logger.warning(
+                    "provider_attempt_failed",
+                    extra={
+                        "props": {
+                            "provider": name,
+                            "status_code": e.response.status_code,
+                            "attempt": idx + 1
+                        }
+                    },
+                )
                 continue
+
             try:
                 detail = e.response.json()
             except ValueError:
                 detail = e.response.text
-            raise HTTPException(status_code=e.response.status_code, detail=detail)
+
+            logger.error(
+                "provider_client_error",
+                extra={
+                    "props": {
+                        "provider": name,
+                        "status_code": e.response.status_code,
+                        "detail": detail
+                    }
+                },
+            )
+
+            raise HTTPException(
+                status_code=e.response.status_code,
+                detail=detail
+            )
+
+    logger.error(
+        "all_providers_failed",
+        extra={
+            "props": {
+                "requested_model": requested_model,
+                "last_error": last_error,
+            }
+        },
+    )
+
     raise HTTPException(
         status_code=502,
         detail=f"All upstream providers failed. Last error: {last_error}"
