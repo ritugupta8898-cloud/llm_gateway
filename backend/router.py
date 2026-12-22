@@ -25,7 +25,7 @@ def evaluate_hardness(body: dict) -> int:
             score += 2
         if any(k in lower for k in ("step by step", "edge case", "json schema", "trade-off", "regex")):
             score += 1
-        if len(messages) > 6:
+    if len(messages) > 6:
             score += 1
 
     if total_chars > 2500:
