@@ -1,5 +1,5 @@
 import uuid
-from logger_config import request_id_var
+from .logger_config import request_id_var
 from starlette.middleware.base import BaseHTTPMiddleware
 import logging
 import time
