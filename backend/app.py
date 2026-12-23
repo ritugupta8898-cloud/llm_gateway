@@ -4,12 +4,12 @@ import httpx
 import logging
 import time
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Response, HTTPException
+from fastapi import FastAPI, Response, HTTPException,Depends
 from dotenv import load_dotenv
-from backend.middlewear import Middleware
-from router import select_model
-from logger_config import setup_logging
-
+from .middlewear import Middleware
+from .router import select_model
+from .logger_config import setup_logging
+from .auth import require_api_key
 
 load_dotenv()
 setup_logging(os.getenv("LOG_LEVEL", "INFO"))
@@ -48,7 +48,7 @@ app.add_middleware(Middleware)
 
 
 @app.post("/v1/chat/completions")
-async def chat(body: dict, response: Response):
+async def chat(body: dict, response: Response, authenticated: bool = Depends(require_api_key)):
     if 'stream' in body and body['stream']==True:
         logger.warning(
                     "Request for stream service",
