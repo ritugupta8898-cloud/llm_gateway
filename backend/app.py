@@ -49,7 +49,14 @@ app.add_middleware(Middleware)
 
 @app.post("/v1/chat/completions")
 async def chat(body: dict, response: Response):
-
+    if 'stream' in body and body['stream']==True:
+        logger.warning(
+                    "Request for stream service",
+                )
+        raise HTTPException(
+                    status_code=400,
+                    detail="Stream service requested"
+                )
     model = body.get("model")
 
     if model == "auto":
@@ -139,7 +146,18 @@ async def chat(body: dict, response: Response):
                 },
             )
             continue
-
+        except ValueError:
+                last_error = "Value Error"
+                logger.warning(
+                    "provider_attempt_failed",
+                    extra={
+                        "props": {
+                            "provider": name,
+                            "reason": "timeout",
+                            "attempt": idx + 1
+                        }
+                    },
+                    )
         except httpx.ConnectError:
             last_error = "connection error"
 
