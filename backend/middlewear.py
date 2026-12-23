@@ -8,7 +8,6 @@ logger = logging.getLogger("gateway")
 
 class Middleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
-     
         token = request_id_var.set(str(uuid.uuid4()))
         start = time.perf_counter()
         try:
