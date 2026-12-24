@@ -1,9 +1,18 @@
+import pytest
 from fastapi.testclient import TestClient
 import httpx
-import app as app_module
+import backend.app as app_module
 
 client = TestClient(app_module.app)
 
+
+
+@pytest.fixture(autouse=True)
+def skip_auth_and_rate_limit():
+    app_module.app.dependency_overrides[app_module.require_api_key] = lambda: True
+    app_module.app.dependency_overrides[app_module.limiter.requested] = lambda: True
+    yield
+    app_module.app.dependency_overrides.clear()
 
 class FakeResponse:
     def __init__(self, status_code, payload, headers=None):
