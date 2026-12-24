@@ -1,8 +1,10 @@
 import uuid
 from .logger_config import request_id_var
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 import logging
 import time
+
 
 logger = logging.getLogger("gateway")
 
@@ -10,9 +12,9 @@ class Middleware(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
         token = request_id_var.set(str(uuid.uuid4()))
         start = time.perf_counter()
-        try:
+        try:            
             response = await call_next(request)
-           
+
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
             response.headers["X-Request-ID"] = request_id_var.get()
             logger.info(
@@ -29,3 +31,4 @@ class Middleware(BaseHTTPMiddleware):
             return response
         finally:
             request_id_var.reset(token)
+               

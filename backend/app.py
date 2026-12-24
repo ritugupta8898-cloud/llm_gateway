@@ -1,5 +1,6 @@
 
 import os
+import math
 import httpx
 import logging
 import time
@@ -10,6 +11,8 @@ from .middlewear import Middleware
 from .router import select_model
 from .logger_config import setup_logging
 from .auth import require_api_key
+from .rate_limit import limiter
+
 
 load_dotenv()
 setup_logging(os.getenv("LOG_LEVEL", "INFO"))
@@ -48,7 +51,7 @@ app.add_middleware(Middleware)
 
 
 @app.post("/v1/chat/completions")
-async def chat(body: dict, response: Response, authenticated: bool = Depends(require_api_key)):
+async def chat(body: dict, response: Response, authenticated: bool = Depends(require_api_key) ,allowed : bool = Depends(limiter.requested) ):
     if 'stream' in body and body['stream']==True:
         logger.warning(
                     "Request for stream service",
@@ -57,8 +60,18 @@ async def chat(body: dict, response: Response, authenticated: bool = Depends(req
                     status_code=400,
                     detail="Stream service requested"
                 )
+    if not allowed :
+        logger.warning(
+                "Too many requests",
+            )
+        wait_time = math.ceil((1-limiter.curr_capacity)/limiter.refill_rate)
+        raise HTTPException(
+                status_code=429,
+                detail="Too many requests,wait a few seconds and try again",
+                headers={"Retry-After": str(wait_time)}
+                        )
     model = body.get("model")
-
+ 
     if model == "auto":
         model = select_model(body)
         logger.info(
